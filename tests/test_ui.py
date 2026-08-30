@@ -42,7 +42,6 @@ class TestUITests:
             self._log_action("Попап с городом не появился или не найден")
         except Exception as e:
             self._log_action(f"Ошибка при закрытии попапа города: {e}")
-
         try:
             btn = wait.until(
                 EC.element_to_be_clickable(
@@ -64,6 +63,31 @@ class TestUITests:
         filename = f"screenshots/{name}_{timestamp}.png"
         driver.save_screenshot(filename)
         self._log_action(f"Скриншот сохранён: {filename}")
+    def _close_promo_popup_if_present(self, browser, wait):
+        """
+        Пытается закрыть попап со скидкой 10%, если он есть.
+        Использует короткий таймаут, чтобы не блокировать тест,
+        если попап не появился.
+        """
+        try:
+            close_btn = WebDriverWait(browser, 3).until(
+                EC.element_to_be_clickable(
+                    (By.CSS_SELECTOR, "button.close")
+                )
+            )
+            close_btn.click()
+            self._log_action("✅ Попап с промокодом закрыт")
+            time.sleep(0.5)
+            return True
+        except TimeoutException:
+            self._log_action(
+                "ℹ️ Попап с промокодом не обнаружен (или уже закрыт)"
+            )
+            return False
+        except Exception as e:
+            self._attach_screenshot(browser, "error_close_promo")
+            self._log_action(f"⚠️ Не удалось закрыть попап: {e}")
+            return False
 
     @pytest.mark.ui
     def test_price_in_cart(self):
@@ -426,28 +450,6 @@ class TestUITests:
 
     @pytest.mark.ui
     def test_search_product_ui(self, browser, wait):
-        self._log_action("Opening base URL: https://shop.mts.ru")
-        browser.get("https://shop.mts.ru")
-        self._attach_screenshot(
-            browser, "Page loaded — before handling city popup"
-        )
-        self._handle_city_popups(browser, wait)
-        self._log_action("Locating search input field")
-        search_input = wait.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "input.search-form-field__input[name='q']")
-            )
-        )
-        search_input.clear()
-        search_input.send_keys("huawei pura 90", Keys.ENTER)
-        self._attach_screenshot(
-            browser,
-            "Search input filled with 'huawei pura 90' and Enter pressed",
-        )
-        self._log_action("✅ Поиск выполнен")
-
-    @pytest.mark.ui
-    def test_search_invalid_query(self, browser, wait):
         url = "https://shop.mts.ru"
         self._log_action(f"Opening {url}")
         browser.get(url)
@@ -461,7 +463,6 @@ class TestUITests:
             (By.XPATH, "//div[contains(@class, 'search') and .//input]"),
             (By.CSS_SELECTOR, "header .search-form"),
         ]
-
         for by, selector in container_selectors:
             try:
                 search_container = wait.until(
@@ -517,6 +518,58 @@ class TestUITests:
         if not modal_input:
             self._attach_screenshot(browser, "error_search_input_not_found")
             pytest.fail("❌ Не удалось найти поле поиска")
+
+    @pytest.mark.ui
+    def test_search_invalid_query(self, browser, wait):
+        url = "https://shop.mts.ru"
+        self._log_action(f"Opening {url}")
+        browser.get(url)
+
+        self._handle_city_popups(browser, wait)
+
+        try:
+            header_input = wait.until(
+                EC.element_to_be_clickable((By.CSS_SELECTOR, "input.search-form-field__input"))
+            )
+            header_input.click()
+            self._log_action("✅ Клик по полю поиска в шапке — модальное окно открыто")
+        except Exception as e:
+            self._attach_screenshot(browser, "error_click_header_search")
+            pytest.fail(f"❌ Не удалось кликнуть по полю в шапке: {e}")
+
+            elements = browser.find_elements(By.XPATH, "//body//*")
+            for el in elements:
+                text = el.text.strip()
+                if text and len(text) < 100: 
+                    print(f"[DEBUG] Found text: '{text}'")
+
+        try:
+            modal_input = wait.until(
+                EC.element_to_be_clickable((By.CSS_SELECTOR, "#search-popup-field"))
+            )
+            self._log_action("✅ Найдено активное поле ввода в модальном окне")
+        except TimeoutException:
+            self._attach_screenshot(browser, "error_modal_input_not_found")
+            pytest.fail("❌ Не появилось поле #search-popup-field после клика")
+        invalid_query = "hghvhvvkjhbmv,hmv,"
+        self._close_promo_popup_if_present(browser, wait)
+        try:
+            modal_input.clear()
+            modal_input.send_keys(invalid_query)
+            modal_input.send_keys(Keys.ENTER)
+            self._log_action(f"✅ Введён запрос: {invalid_query} и отправлен")
+        except Exception as e:
+            self._attach_screenshot(browser, "error_input_send_keys")
+            pytest.fail(f"❌ Ошибка при вводе текста: {e}")
+        try:
+            no_results = wait.until(
+                 EC.presence_of_element_located((By.CSS_SELECTOR, ".search-no-results-block"))
+            )
+            assert "ничего не нашлось" in no_results.text.lower(), "❌ Сообщение об отсутствии результатов не найдено"
+            self._log_action("✅ Сообщение 'Ничего не нашлось' отображается — тест пройден")
+        except TimeoutException:
+            self._attach_screenshot(browser, "error_no_results_message")
+            pytest.fail("❌ Не появилось сообщение 'Ничего не нашлось'")
 
     @pytest.mark.ui
     def test_add_to_cart_ui(self):
