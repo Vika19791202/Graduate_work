@@ -1,0 +1,34 @@
+# Виртуальное окружение (у тебя оно уже активировано)
+venv/
+.venv/
+
+# Кэш и байт‑код Python
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Отчёты и скриншоты (это артефакты прогонов, не код)
+report/
+screenshots/
+*.png
+
+# Логи и временные файлы
+*.log
+logs/
+before_uninstall.txt
+
+# Локальные конфиги и секреты
+.env
+.env.local
+config/local_config.yml
+
+# ОС
+.DS_Store
+Thumbs.db
+
